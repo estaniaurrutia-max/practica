@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Juego X y O (Tres en Raya)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    body {
+      background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      color: #333;
+    }
+
+    .container {
+      background: #ffffff;
+      padding: 30px;
+      border-radius: 20px;
+      box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
+      width: 100%;
+      max-width: 400px;
+      text-align: center;
+    }
+
+    h1 {
+      margin-bottom: 10px;
+      color: #1e3c72;
+      font-size: 1.8rem;
+    }
+
+    /* Marcador de puntos */
+    .scoreboard {
+      display: flex;
+      justify-content: space-around;
+      background: #f0f4f8;
+      padding: 12px;
+      border-radius: 12px;
+      margin-bottom: 20px;
+      font-weight: bold;
+    }
+
+    .score-box {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .score-box span:first-child {
+      font-size: 0.85rem;
+      color: #666;
+    }
+
+    .score-box span:last-child {
+      font-size: 1.4rem;
+    }
+
+    .turn-status {
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin-bottom: 20px;
+      color: #444;
+      min-height: 27px;
+    }
+
+    /* Tablero de juego */
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .cell {
+      aspect-ratio: 1;
+      background: #f8f9fa;
+      border: 2px solid #e2e8f0;
+      border-radius: 12px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 2.5rem;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      user-select: none;
+    }
+
+    .cell:hover:not(.taken) {
+      background: #edf2f7;
+      transform: scale(1.02);
+    }
+
+    .cell.x {
+      color: #e53e3e; /* Rojo para X */
+    }
+
+    .cell.o {
+      color: #3182ce; /* Azul para O */
+    }
+
+    .cell.winner {
+      background: #c6f6d5;
+      border-color: #38a169;
+      animation: pulse 0.6s infinite alternate;
+    }
+
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.05); }
+    }
+
+    /* Botón de reinicio */
+    button {
+      width: 100%;
+      padding: 12px;
+      background-color: #1e3c72;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background-color 0.3s, transform 0.1s;
+    }
+
+    button:hover {
+      background-color: #2a5298;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <h1>Tres en Raya (X - O)</h1>
+
+    <div class="scoreboard">
+      <div class="score-box" style="color: #e53e3e;">
+        <span>Jugador X</span>
+        <span id="scoreX">0</span>
+      </div>
+      <div class="score-box" style="color: #718096;">
+        <span>Empates</span>
+        <span id="scoreTies">0</span>
+      </div>
+      <div class="score-box" style="color: #3182ce;">
+        <span>Jugador O</span>
+        <span id="scoreO">0</span>
+      </div>
+    </div>
+
+    <div class="turn-status" id="status">Turno de: <span style="color: #e53e3e;">X</span></div>
+
+    <div class="board" id="board">
+      <div class="cell" data-index="0"></div>
+      <div class="cell" data-index="1"></div>
+      <div class="cell" data-index="2"></div>
+      <div class="cell" data-index="3"></div>
+      <div class="cell" data-index="4"></div>
+      <div class="cell" data-index="5"></div>
+      <div class="cell" data-index="6"></div>
+      <div class="cell" data-index="7"></div>
+      <div class="cell" data-index="8"></div>
+    </div>
+
+    <button onclick="reiniciarRonda()">Reiniciar Ronda</button>
+  </div>
+
+  <script>
+    let gameState = ["", "", "", "", "", "", "", "", ""];
+    let currentPlayer = "X";
+    let gameActive = true;
+
+    let pointsX = 0;
+    let pointsO = 0;
+    let ties = 0;
+
+    const winningCombinations = [
+      [0, 1, 2], [3, 4, 5], [6, 7, 8], // Filas
+      [0, 3, 6], [1, 4, 7], [2, 5, 8], // Columnas
+      [0, 4, 8], [2, 4, 6]             // Diagonales
+    ];
+
+    const cells = document.querySelectorAll('.cell');
+    const statusText = document.getElementById('status');
+    const scoreXText = document.getElementById('scoreX');
+    const scoreOText = document.getElementById('scoreO');
+    const scoreTiesText = document.getElementById('scoreTies');
+
+    // Inicializar eventos en las casillas
+    cells.forEach(cell => {
+      cell.addEventListener('click', handleCellClick);
+    });
+
+    function handleCellClick(e) {
+      const cell = e.target;
+      const index = cell.getAttribute('data-index');
+
+      // Si la casilla está ocupada o el juego terminó, ignora el clic
+      if (gameState[index] !== "" || !gameActive) return;
+
+      // Actualizar estado del juego
+      gameState[index] = currentPlayer;
+      cell.textContent = currentPlayer;
+      cell.classList.add(currentPlayer.toLowerCase(), 'taken');
+
+      // Comprobar si hay un ganador o empate
+      checkResult();
+    }
+
+    function checkResult() {
+      let roundWon = false;
+      let winningLine = [];
+
+      for (let i = 0; i < winningCombinations.length; i++) {
+        const [a, b, c] = winningCombinations[i];
+        if (gameState[a] && gameState[a] === gameState[b] && gameState[a] === gameState[c]) {
+          roundWon = true;
+          winningLine = [a, b, c];
+          break;
+        }
+      }
+
+      if (roundWon) {
+        statusText.innerHTML = `¡El jugador <span style="color: ${currentPlayer === 'X' ? '#e53e3e' : '#3182ce'}">${currentPlayer}</span> ha ganado!`;
+        gameActive = false;
+
+        // Resaltar casillas ganadoras
+        winningLine.forEach(index => cells[index].classList.add('winner'));
+
+        // Sumar puntos
+        if (currentPlayer === 'X') {
+          pointsX++;
+          scoreXText.textContent = pointsX;
+        } else {
+          pointsO++;
+          scoreOText.textContent = pointsO;
+        }
+        return;
+      }
+
+      // Comprobar empate
+      if (!gameState.includes("")) {
+        statusText.textContent = "¡Es un empate!";
+        gameActive = false;
+        ties++;
+        scoreTiesText.textContent = ties;
+        return;
+      }
+
+      // Cambiar de jugador
+      currentPlayer = currentPlayer === "X" ? "O" : "X";
+      const color = currentPlayer === 'X' ? '#e53e3e' : '#3182ce';
+      statusText.innerHTML = `Turno de: <span style="color: ${color}">${currentPlayer}</span>`;
+    }
+
+    function reiniciarRonda() {
+      gameState = ["", "", "", "", "", "", "", "", ""];
+      gameActive = true;
+      currentPlayer = "X";
+
+      statusText.innerHTML = `Turno de: <span style="color: #e53e3e;">X</span>`;
+
+      cells.forEach(cell => {
+        cell.textContent = "";
+        cell.className = "cell"; // Limpia clases como 'x', 'o', 'taken', 'winner'
+      });
+    }
+  </script>
+
+</body>
+</html>
